@@ -270,10 +270,14 @@ full suite on every push and pull request once this repo has a GitHub
 remote — compiles every script, then runs the test suite above. It doesn't
 fetch `restaurant_data.json` (~270MB, regenerable, gitignored on purpose), so
 the data-gated tests skip there by design; everything else runs for real on
-every push. CI runs on Python 3.11; local development was on 3.9 —
-both `pandas==2.3.3` and `numpy==2.0.2` declare `>=3.9` support and ship
-wheels for both, but this hasn't been verified by an actual 3.11 run
-outside CI itself.
+every push.  CI runs on Python 3.11.  `requirements.txt` pins
+`pandas==3.0.5` (since 8 September 2026), which needs Python 3.11 or
+later, and `numpy==2.0.2`.  Local development was on Python 3.9 with
+`pandas==2.3.3`, the version that first produced the published numbers.
+Both setups reproduce `outputs/reinspection_model_results.txt` exactly:
+checked on 10 December 2026 with pandas 2.3.3 on Python 3.9.6, and with
+pandas 3.0.5 on Python 3.12.15, where all 38 tests also pass with the
+full data.
 
 **JavaScript ports:** [`tests/test_regression.js`](tests/test_regression.js)
 and [`tests/test_pairing.js`](tests/test_pairing.js) check `regression.js`
