@@ -26,9 +26,10 @@
         have different odds of recovering an A grade after a health
         violation — a question that only gets a trustworthy answer if it
         is checked against every inspection record NYC has published, not
-        a partial slice of them. This page runs that one check, right
-        now, against the live feed: does the row count still look like
-        the complete record set, or has something come back short?
+        a partial slice of them. This page checks, right now, whether a
+        pull from the live feed comes back whole:  it asks the feed how
+        many rows it holds, and when you recompute, it compares the rows
+        your browser receives with that count.
       </p>
       <p class="section-intro">
         The stakes are not hypothetical. An earlier version of this
@@ -45,15 +46,17 @@
       </div>
 
       <p class="note-block">
-        This page checks row-count completeness first, automatically. Once
-        that check passes, a second step below lets you pull the complete
-        live table into your own browser and recompute the borough-odds
-        finding against it, flagging any borough whose result crosses the
+        Step 1 runs automatically:  it asks the feed for its current row
+        count. Step 2, below, pulls the complete live table into your own
+        browser, checks that the rows received match the feed's own count
+        just before and just after the pull, and only then recomputes the
+        borough-odds finding, flagging any borough whose result crosses the
         conventional 0.05 significance line relative to the published
-        baseline. A passed completeness check on its own still says only
-        that the feed looks whole enough to compute from safely — not that
-        the borough-gap finding holds; the recompute step is what actually
-        checks that.
+        baseline. A whole pull says only that today's data arrived
+        complete, not that the borough-gap finding holds; the recompute is
+        what checks that. Today's feed is not the same set of rows as the
+        published 13 August 2026 snapshot, so small differences from the
+        published numbers are expected.
       </p>
 
       <div id="recompute-section" role="status" aria-live="polite"></div>
@@ -67,6 +70,7 @@
 
 <script src="pairing.js"></script>
 <script src="regression.js"></script>
+<script src="completeness.js"></script>
 <script src="recompute.js"></script>
 <script src="live-check.js"></script>
 </body>
