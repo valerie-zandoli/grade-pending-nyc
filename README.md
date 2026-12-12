@@ -101,8 +101,18 @@ one about reproducibility and one about validity:
 The fix: `download_data.py` now pulls the **complete table** (paginated,
 ~295k rows) bounded only by a `SNAPSHOT_CUTOFF` date, with a deterministic
 `$order` used purely to make pagination stable — not to pick a biased
-subset, since there's no subset being picked. Re-running it returns the
-same rows every time (verified across three separate pulls). This is also
+subset, since there's no subset being picked. In August and September
+2026, re-running it returned the same rows every time (verified across
+three separate pulls).  That no longer holds:  the city's feed is a
+rolling window that also drops old records, and by 11 December 2026 only
+261,236 of the snapshot's 295,048 rows were still in it, so a fresh run
+now returns fewer rows and cannot reproduce the published numbers.  The
+exact snapshot behind every number here is the saved file
+`data/restaurant-analysis/restaurant_data.json` (295,048 rows; SHA-256
+`2313d93acfba9273d43ffb2843c53ad1b22718880820b3c29f013ece428000bf`).  A
+compressed copy (13.7 MB) is attached to the release
+[data-snapshot-2026-08-13](https://github.com/valerie-zandoli/grade-pending-nyc/releases/tag/data-snapshot-2026-08-13),
+with the steps to restore and check it.  This is also
 why every number in this README changed from an earlier version: the
 weaker, non-significant result above is what the complete population
 actually shows, not a different sample. See Running the analysis below for
@@ -114,14 +124,20 @@ The same failure mode above — a paginated pull that stops early and hands
 a downstream calculation a partial dataset instead of failing loudly — is
 not specific to restaurant grades or to this feed. Any pipeline pulling
 from a live, paginated source can hit it. [`live-check.js`](live-check.js)
-is a small, working example of the guard: before a calculation runs, it
-sends a single, fast count query (`$select=count(*)`) to the source feed
-and compares the result against the last confirmed complete count. Below
-that count, it halts with no result shown, rather than letting a partial
-pull quietly produce a confident, wrong-looking number the way an earlier
-version of this project once did. The pattern generalizes directly:
-one cheap count check, one stored baseline, one hard stop — ahead of
-whatever calculation the pipeline actually cares about.
+and [`completeness.js`](completeness.js) are a small, working example of
+the guard:  before a calculation runs, the page asks the source feed for
+its own row count (`$select=count(*)`), pulls every page, asks for the
+count again, and halts with no result shown unless the rows received match
+the count the feed reported before and after the pull.  That stops a
+partial pull from quietly producing a confident, wrong-looking number the
+way an earlier version of this project once did.
+
+An earlier version of this guard compared the count with one stored
+baseline, the 295,048 rows of the 13 August 2026 snapshot.  That failed
+here:  this feed is a rolling window whose total can fall without anything
+being wrong, so the page sat at "no verdict" for months, and a count above
+the baseline would not have proved a pull whole either.  The pattern that
+generalizes:  count, pull, count again, compare, then compute.
 
 ## Modeling choice worth flagging
 
@@ -164,9 +180,9 @@ pip install -r requirements.txt
   fine) — `index.html` and `live-check.html` link here instead of to the
   root file so those links resolve on the live site.
 - [`live-check.html`](live-check.html) / [`live-check.js`](live-check.js) —
-  checks the live feed's row count for completeness, then (once that check
-  passes) lets a reader pull the complete live table into their own browser
-  and recompute the borough-odds finding against it; see [Reusing this
+  asks the live feed for its row count, then lets a reader pull the
+  complete live table into their own browser, confirm the pull came back
+  whole, and recompute the borough-odds finding against it; see [Reusing this
   completeness check in another pipeline](#reusing-this-completeness-check-in-another-pipeline).
 - [`pairing.js`](pairing.js) — a JavaScript port of `regression.py`'s
   `build_paired_dataset`/`design_matrix`: pairs each restaurant's initial
@@ -180,10 +196,15 @@ pip install -r requirements.txt
   [`tests/test_regression.js`](tests/test_regression.js), not trusted on
   its own.
 - [`recompute.js`](recompute.js) — wires `pairing.js` and `regression.js`
-  into `live-check.html`: once the completeness check passes, pulls the
-  live feed, refits the model, and flags any borough whose result crosses
-  the conventional 0.05 significance line relative to the published
-  baseline.
+  into `live-check.html`:  counts the feed, pulls every page, counts again,
+  stops unless `completeness.js` finds the pull whole, then refits the model
+  and flags any borough whose result crosses the conventional 0.05
+  significance line relative to the published baseline.
+- [`completeness.js`](completeness.js) — the completeness rule itself:
+  compares the rows a pull received with the feed's own count before and
+  after the pull.  Checked with
+  [`tests/test_live_completeness.js`](tests/test_live_completeness.js)
+  (`node tests/test_live_completeness.js`; no fixture or network needed).
 - [`fallback-example.html`](fallback-example.html) — a static, cached
   example of a real completeness-check result, for a demo where the room's
   own network cannot reach the live page at all. Not a substitute for
