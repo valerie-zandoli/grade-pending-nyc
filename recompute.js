@@ -1,7 +1,9 @@
 // Recomputes the borough-odds finding live, against the current NYC Open
-// Data feed. Gated behind live-check.js's completeness check passing --
-// running a regression against a feed already known to be short would risk
-// the exact silent, wrong-looking result this project fixed once already
+// Data feed. Before it fits anything, it asks the feed for its row count,
+// pulls every page, asks for the count again, and hands the three numbers
+// to completeness.js's pullLooksComplete(). If the pull did not come back
+// whole, it stops with no result -- fitting a partial pull would risk the
+// exact silent, wrong-looking result this project fixed once already
 // (see README.md's "Reproducing this"). Uses pairing.js for the same
 // pairing/design-matrix pipeline regression.py runs, and regression.js for
 // the same clustered-logit fit -- both checked against the trusted Python
@@ -10,6 +12,7 @@
   const API_ENDPOINT = "https://data.cityofnewyork.us/resource/43nn-pn8j.json";
   const PAGE_SIZE = 50000;
   const PAGE_TIMEOUT_MS = 30000;
+  const COUNT_TIMEOUT_MS = 15000;
 
   // From outputs/reinspection_model_results.txt -- the last confirmed,
   // published fit. ALPHA is the same conventional 0.05 threshold index.html
@@ -76,7 +79,7 @@
     return n.toFixed(digits);
   }
 
-  function renderResult({ n, g, table }) {
+  function renderResult({ n, g, table, received, countBefore, countAfter }) {
     const rows = BASELINE.terms.map((base) => {
       const live = table.find((r) => r.term === base.column);
       const liveSignificant = live.p_value < ALPHA;
@@ -100,6 +103,13 @@
     section.innerHTML = `
       <div class="chart-block">
         <p style="margin:0 0 4px;"><strong>Live recompute finished.</strong></p>
+        <p class="note" style="margin:0 0 8px;">
+          Completeness:  your browser received ${received.toLocaleString()} rows; the feed
+          reported ${countBefore.toLocaleString()} rows before the pull and
+          ${countAfter.toLocaleString()} after it.  Today's feed is not the same set of rows as
+          the published 13 August 2026 snapshot, so small differences from the published
+          numbers are expected.
+        </p>
         <p class="note" style="margin:0 0 16px;">
           ${n.toLocaleString()} paired visits from ${g.toLocaleString()} restaurants in today's
           feed (published baseline: ${BASELINE.n.toLocaleString()} visits, ${BASELINE.g.toLocaleString()}
@@ -123,6 +133,29 @@
       </div>
     `;
     document.getElementById("recompute-again").addEventListener("click", runRecompute);
+  }
+
+  // Asks the feed for its own row count.  Called once just before the pull
+  // and once just after it, so completeness.js can compare both with the
+  // rows the pull actually received.
+  async function fetchFeedCount(label) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), COUNT_TIMEOUT_MS);
+    const params = new URLSearchParams({ "$select": "count(*) as row_count" });
+    let response;
+    try {
+      response = await fetch(`${API_ENDPOINT}?${params}`, { signal: controller.signal });
+    } catch (error) {
+      clearTimeout(timeoutId);
+      if (error.name === "AbortError") throw new Error(`The row count ${label} the pull took too long and was stopped.`);
+      throw new Error(`The row count ${label} the pull failed before it reached the feed.`);
+    }
+    clearTimeout(timeoutId);
+    if (!response.ok) throw new Error(`The row count ${label} the pull responded with status ${response.status}.`);
+    const rows = await response.json();
+    const count = rows && rows[0] && Number(rows[0].row_count);
+    if (!count || Number.isNaN(count)) throw new Error(`The row count ${label} the pull came back with no usable number.`);
+    return count;
   }
 
   async function fetchAllRows(onProgress) {
@@ -162,7 +195,13 @@
   async function runRecompute() {
     renderProgress(0, 1);
     try {
+      const countBefore = await fetchFeedCount("before");
       const raw = await fetchAllRows(renderProgress);
+      const countAfter = await fetchFeedCount("after");
+      const verdict = window.pullLooksComplete(raw.length, countBefore, countAfter);
+      if (!verdict.complete) {
+        throw new Error(`The pull did not come back whole, so nothing was fitted.  ${verdict.reason}`);
+      }
       renderFitting(raw.length);
       // Yield a frame so the fitting message actually paints before the
       // (synchronous, CPU-bound) pairing and fit work runs.
@@ -181,11 +220,11 @@
         throw new Error("The model did not converge against today's data. This can happen with a genuinely unstable fit, not only a bad pull.");
       }
       const table = window.oddsRatioTable(fit.beta, fit.se, columns);
-      renderResult({ n: fit.n, g: fit.g, table });
+      renderResult({ n: fit.n, g: fit.g, table, received: raw.length, countBefore, countAfter });
     } catch (error) {
       renderError(error.message || "An unexpected error stopped the recompute.");
     }
   }
 
-  document.addEventListener("livecheck:complete", () => renderPrompt());
+  document.addEventListener("livecheck:counted", () => renderPrompt());
 })();

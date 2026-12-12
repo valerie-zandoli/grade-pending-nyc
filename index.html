@@ -422,8 +422,13 @@
         The fix: <code>download_data.py</code> now pulls the <strong>complete
         table</strong> (paginated, ~295k rows) bounded only by a pinned
         <code>SNAPSHOT_CUTOFF</code> date, with a sort order used purely to make
-        pagination stable, not to select a biased subset. Re-running it returns
-        the same rows every time — verified across three separate pulls. Every
+        pagination stable, not to select a biased subset. In August and September
+        2026, re-running it returned the same rows every time, verified across
+        three separate pulls. The city's feed has since dropped older records
+        (by 11 December 2026 only 261,236 of the snapshot's 295,048 rows were
+        still in it), so the saved snapshot file is now the only way to
+        reproduce these numbers exactly. A compressed copy is attached to the
+        project's <a href="https://github.com/valerie-zandoli/grade-pending-nyc/releases/tag/data-snapshot-2026-08-13">data-snapshot-2026-08-13 release</a>. Every
         number on this page changed from an earlier version because this is what
         the complete population actually shows, not a different sample.
       </p>
